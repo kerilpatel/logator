@@ -258,6 +258,14 @@ commits before `f21bfd7` as public.
 
 ---
 
+## Live demo
+
+**https://victorious-rock-0de65e900.7.azurestaticapps.net** — sign in as
+`demo` / `logator-demo-2026`.
+
+The API idles to zero, so the first request after a quiet period takes a few
+seconds and resets the data. That is deliberate; see below.
+
 ## Deploying
 
 [DEPLOY.md](DEPLOY.md) covers a free-tier Azure deployment: dashboard on Static

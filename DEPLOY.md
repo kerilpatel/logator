@@ -1,5 +1,23 @@
 # Deploying Logator to Azure (free tier)
 
+## Currently deployed
+
+| | |
+|---|---|
+| **Dashboard** | https://victorious-rock-0de65e900.7.azurestaticapps.net |
+| **API** | https://logator-api.thankfulriver-47c6d69b.centralindia.azurecontainerapps.io |
+| **API docs** | https://logator-api.thankfulriver-47c6d69b.centralindia.azurecontainerapps.io/api/docs/ |
+| **Sign in** | `demo` / `logator-demo-2026` |
+
+Resource group `personal-website-and-projects`. Container app `logator-api` and
+environment `logator-env` in Central India; static web app `logator-dashboard`
+in East Asia (Static Web Apps is not offered in the India regions). Image at
+`ghcr.io/kerilpatel/logator-api:v1`.
+
+The rest of this document is the general guide, written so the deployment can be
+reproduced from scratch or torn down.
+
+
 Frontend on **Azure Static Web Apps (Free)**, API on **Azure Container Apps**
 (consumption, inside the monthly free grant), image on **GitHub Container
 Registry** (free for public images).

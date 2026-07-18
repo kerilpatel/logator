@@ -7,8 +7,6 @@ on:
     branches: ["**"]
   pull_request:
     branches: [main, develop]
-  # Lets deploy.yml gate itself on this exact workflow rather than duplicating it.
-  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}

@@ -1,0 +1,39 @@
+name: Deploy frontend
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: logator_dashboard/package-lock.json
+
+      - name: Build
+        working-directory: logator_dashboard
+        # The API URL is baked in at build time: SWA's free tier cannot proxy
+        # /api to a Container App, so the dashboard calls it cross-origin.
+        env:
+          VITE_API_BASE_URL: ${{ vars.API_BASE_URL }}
+          VITE_DEMO_MODE: "true"
+        run: |
+          npm ci
+          npm run build
+          cp staticwebapp.config.json dist/
+
+      - name: Deploy to Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_SWA_TOKEN }}
+          action: upload
+          app_location: logator_dashboard/dist
+          skip_app_build: true
+          skip_api_build: true

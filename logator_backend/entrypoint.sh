@@ -23,6 +23,27 @@ if [ "${LOGATOR_SEED_DEMO:-true}" = "true" ]; then
     --days "${LOGATOR_DEMO_DAYS:-14}"
 fi
 
+# A personal account has to be recreated at every boot too, or it exists only
+# until the next cold start. Superuser, so it also opens /admin/.
+if [ -n "${LOGATOR_ADMIN_USER:-}" ] && [ -n "${LOGATOR_ADMIN_PASSWORD:-}" ]; then
+  echo "==> Seeding admin user '${LOGATOR_ADMIN_USER}'"
+  # Credentials read from the environment inside python, never interpolated
+  # into source - a quote in the password would otherwise break (or inject).
+  python manage.py shell -c "
+import os
+from django.contrib.auth import get_user_model
+User = get_user_model()
+name = os.environ['LOGATOR_ADMIN_USER']
+user, _ = User.objects.get_or_create(
+    username=name, defaults={'email': f'{name}@logator.local'},
+)
+user.is_staff = True
+user.is_superuser = True
+user.set_password(os.environ['LOGATOR_ADMIN_PASSWORD'])
+user.save()
+"
+fi
+
 echo "==> Starting gunicorn on :${PORT:-8000}"
 # Threads rather than extra workers: SQLite allows one writer, so more
 # processes would only queue on the same lock while multiplying memory.

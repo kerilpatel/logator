@@ -45,6 +45,20 @@ class TestRegistration:
         )
         assert response.status_code == 400
 
+    def test_registration_can_be_disabled(self, api_client, settings):
+        """The public deployment turns sign-up off; hiding the form alone
+        would leave the endpoint open to anyone with curl."""
+        settings.LOGATOR_ALLOW_REGISTRATION = False
+        response = api_client.post(
+            "/api/v1/auth/register/",
+            {"username": "bob", "email": "bob@example.com", "password": PASSWORD},
+            format="json",
+        )
+        assert response.status_code == 403
+        from django.contrib.auth import get_user_model
+
+        assert not get_user_model().objects.filter(username="bob").exists()
+
     def test_password_is_hashed(self, api_client):
         api_client.post(
             "/api/v1/auth/register/",

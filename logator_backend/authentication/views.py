@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import authenticate
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -16,6 +17,12 @@ class RegisterAPIView(APIView):
 
     @extend_schema(request=UserRegistrationSerializer, responses={201: UserSerializer})
     def post(self, request):
+        # Hiding the sign-up form alone would leave this endpoint open to curl.
+        if not settings.LOGATOR_ALLOW_REGISTRATION:
+            return Response(
+                {"detail": "Registration is disabled on this deployment."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         serializer = UserRegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()

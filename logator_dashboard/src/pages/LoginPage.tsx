@@ -1,7 +1,7 @@
 import { Activity } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "@/auth/useAuth";
 import { Button } from "@/components/ui/button";
@@ -73,12 +73,6 @@ export function LoginPage() {
           </CardBody>
         </Card>
 
-        <p className="mt-4 text-center text-sm text-[var(--ink-muted)]">
-          No account?{" "}
-          <Link to="/register" className="text-[var(--accent)] hover:underline">
-            Create one
-          </Link>
-        </p>
       </div>
     </div>
   );

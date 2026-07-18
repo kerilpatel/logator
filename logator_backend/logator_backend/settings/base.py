@@ -29,6 +29,10 @@ ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS")
 CORS_ALLOWED_ORIGINS = env("DJANGO_CORS_ALLOWED_ORIGINS")
 CSRF_TRUSTED_ORIGINS = env("DJANGO_CSRF_TRUSTED_ORIGINS")
 
+# Self-service sign-up. On by default for local development; switched off on
+# the public deployment, where accounts are provisioned by seeding instead.
+LOGATOR_ALLOW_REGISTRATION = env.bool("LOGATOR_ALLOW_REGISTRATION", default=True)
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",

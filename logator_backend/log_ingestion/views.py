@@ -1,83 +1,162 @@
-import json
-import hmac
-import hashlib
-import time
-from django.views.decorators.csrf import csrf_exempt
-from django.http import JsonResponse
-from rest_framework.authentication import TokenAuthentication
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.views import APIView
-from rest_framework.response import Response
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
-from .serializers import LogSerializer
-from .models import Log
+from rest_framework.generics import ListAPIView
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
 from service_registration.models import Service
 
-class LogRetrievalAPIView(APIView):
-    authentication_classes = [TokenAuthentication]
-    permission_classes = [IsAuthenticated]
+from .authentication import HMACAuthentication
+from .filters import LogFilter
+from .models import Log
+from .serializers import (
+    MAX_BATCH_SIZE,
+    LogBatchIngestSerializer,
+    LogIngestSerializer,
+    LogSerializer,
+)
+from .stats import DEFAULT_RANGE, RANGES, build_stats
 
-    def get(self, request, service_id):
-        try:
-            service = Service.objects.get(id=service_id, user=request.user)
-            logs = Log.objects.filter(service=service)
-            serializer = LogSerializer(logs, many=True)
-            return Response(serializer.data, status=status.HTTP_200_OK)
-        except Service.DoesNotExist:
-            return Response({"error": "Service not found or you do not have access to it"}, status=status.HTTP_400_BAD_REQUEST)
+TAIL_DEFAULT_LIMIT = 200
+TAIL_MAX_LIMIT = 500
 
-# API Security Requirements:
-# - JSON Format: Compact, no spaces, UTF-8 encoded.
-# - HMAC Signature: SHA-256, generated from the concatenated string of the JSON payload and a UNIX timestamp.
-# - Timestamp: Sent as a UNIX timestamp in seconds, must be within 5 minutes of the server time.
 
-def verify_hmac_signature(secret_key, message, client_signature, client_timestamp):
-    try:
-        parsed_message = json.loads(message)
-        standardized_message = json.dumps(parsed_message, separators=(',', ':'))
-    except json.JSONDecodeError:
-        standardized_message = message
-    
-    message_bytes = (standardized_message + client_timestamp).encode('utf-8')
-    secret_bytes = secret_key.encode('utf-8')
-    server_signature = hmac.new(secret_bytes, message_bytes, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(server_signature, client_signature)
+def _owned_service(request, service_id) -> Service:
+    """404, never 403 -- a 403 would confirm the service exists."""
+    return get_object_or_404(Service, id=service_id, user=request.user)
 
-def api_key_required(view_func):
-    def _wrapped_view(request, *args, **kwargs):
-        api_key = request.headers.get('Api-Key')
-        client_signature = request.headers.get('Hmac-Signature')
-        client_timestamp = request.headers.get('Timestamp')
 
-        if not api_key or not client_signature or not client_timestamp:
-            return JsonResponse({'error': 'Missing authentication headers'}, status=403)
+class LogIngestAPIView(APIView):
+    """Single-log ingest, authenticated by API key + HMAC signature."""
 
-        try:
-            service = Service.objects.get(api_key=api_key)
-            request.service = service
+    authentication_classes = [HMACAuthentication]
+    permission_classes = [AllowAny]  # HMACAuthentication is the gate
+    throttle_scope = "ingest"
+    serializer_class = LogIngestSerializer
 
-            if not verify_hmac_signature(service.secret_key, request.body.decode('utf-8'), client_signature, client_timestamp):
-                return JsonResponse({'error': 'Invalid HMAC signature'}, status=403)
+    @extend_schema(request=LogIngestSerializer, responses={201: LogSerializer})
+    def post(self, request):
+        serializer = LogIngestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        # request.auth is the Service, set by HMACAuthentication. Never the payload.
+        log = serializer.save(service=request.auth)
+        return Response(LogSerializer(log).data, status=status.HTTP_201_CREATED)
 
-            if abs(int(time.time()) - int(client_timestamp)) > 300:  # 5 minutes tolerance
-                return JsonResponse({'error': 'Timestamp is too old'}, status=403)
 
-        except Service.DoesNotExist:
-            return JsonResponse({'error': 'Invalid API key'}, status=403)
+class LogBatchIngestAPIView(APIView):
+    """Batch ingest. One write-lock acquisition instead of N, which matters on SQLite."""
 
-        return view_func(request, *args, **kwargs)
-    return _wrapped_view
+    authentication_classes = [HMACAuthentication]
+    permission_classes = [AllowAny]
+    throttle_scope = "ingest"
+    serializer_class = LogBatchIngestSerializer
 
-@csrf_exempt
-@api_key_required
-def log_ingestion_view(request):
-    service = request.service
-    log_data = json.loads(request.body.decode('utf-8'))
-    Log.objects.create(
-        service=service,
-        timestamp=log_data['timestamp'],
-        log_level=log_data['log_level'],
-        log_tag=log_data['log_tag'],
-        message=log_data['message']
+    @extend_schema(
+        request=LogBatchIngestSerializer,
+        responses={201: {"type": "object", "properties": {"ingested": {"type": "integer"}}}},
     )
-    return JsonResponse({"status": "Log ingested"}, status=201)
+    def post(self, request):
+        serializer = LogBatchIngestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        service = request.auth
+        entries = serializer.validated_data["logs"]
+        logs = [Log(service=service, **entry) for entry in entries]
+        with transaction.atomic():
+            Log.objects.bulk_create(logs)
+        return Response({"ingested": len(logs)}, status=status.HTTP_201_CREATED)
+
+
+class LogListAPIView(ListAPIView):
+    """Paginated, filterable log list for one service."""
+
+    serializer_class = LogSerializer
+    permission_classes = [IsAuthenticated]
+    filterset_class = LogFilter
+    throttle_scope = "read"
+
+    def get_queryset(self):
+        service = _owned_service(self.request, self.kwargs["service_id"])
+        return Log.objects.filter(service=service)
+
+
+class LogTailAPIView(APIView):
+    """Incremental fetch for live tail.
+
+    Cursors on `id`, not `timestamp`: timestamp is client-supplied and can be
+    skewed or out of order, so a clock-drifted client's logs would be skipped
+    forever by a time watermark. `id` is server-assigned and monotonic.
+    """
+
+    permission_classes = [IsAuthenticated]
+    throttle_scope = "read"
+    serializer_class = LogSerializer
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("after_id", int, description="Return logs with a higher id"),
+            OpenApiParameter("limit", int, description=f"Max rows (<= {TAIL_MAX_LIMIT})"),
+        ],
+        responses={200: LogSerializer(many=True)},
+    )
+    def get(self, request, service_id):
+        service = _owned_service(request, service_id)
+
+        try:
+            after_id = int(request.query_params.get("after_id", 0))
+        except ValueError:
+            return Response(
+                {"detail": "after_id must be an integer"}, status=status.HTTP_400_BAD_REQUEST
+            )
+        try:
+            limit = int(request.query_params.get("limit", TAIL_DEFAULT_LIMIT))
+        except ValueError:
+            limit = TAIL_DEFAULT_LIMIT
+        limit = max(1, min(limit, TAIL_MAX_LIMIT))
+
+        if after_id > 0:
+            logs = list(
+                Log.objects.filter(service=service, id__gt=after_id).order_by("id")[:limit]
+            )
+        else:
+            # Cold start: newest N, re-sorted ascending so the client appends uniformly.
+            logs = list(Log.objects.filter(service=service).order_by("-id")[:limit])[::-1]
+
+        return Response(
+            {
+                "results": LogSerializer(logs, many=True).data,
+                "last_id": logs[-1].id if logs else after_id,
+            }
+        )
+
+
+class LogStatsAPIView(APIView):
+    """Aggregations for the overview charts, in one round trip."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_scope = "read"
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "range", str, description=f"One of: {', '.join(RANGES)}", default=DEFAULT_RANGE
+            )
+        ],
+        responses={200: dict},
+    )
+    def get(self, request, service_id):
+        service = _owned_service(request, service_id)
+        range_key = request.query_params.get("range", DEFAULT_RANGE)
+        return Response(build_stats(service, range_key))
+
+
+__all__ = [
+    "MAX_BATCH_SIZE",
+    "LogBatchIngestAPIView",
+    "LogIngestAPIView",
+    "LogListAPIView",
+    "LogStatsAPIView",
+    "LogTailAPIView",
+]

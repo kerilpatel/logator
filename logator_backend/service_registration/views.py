@@ -1,40 +1,48 @@
-from rest_framework import serializers, status
-from rest_framework.views import APIView
-from rest_framework.response import Response
+from django.db.models import Count
+from drf_spectacular.utils import extend_schema
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.authentication import TokenAuthentication
-from .models import Service
-from .serializers import ServiceSerializer
+from rest_framework.response import Response
 
-class ServiceRegistrationAPIView(APIView):
-    authentication_classes = [TokenAuthentication]
+from .models import Service
+from .serializers import ServiceSerializer, ServiceWithSecretSerializer
+
+
+class ServiceViewSet(viewsets.ModelViewSet):
+    """CRUD for the caller's own services.
+
+    Scoping lives in get_queryset, so every action inherits it and another
+    user's service is a 404 rather than a 403 -- a 403 would confirm the row
+    exists and leak the ID space.
+    """
+
+    serializer_class = ServiceSerializer
     permission_classes = [IsAuthenticated]
-    
-    def post(self, request):
-        serializer = ServiceSerializer(data=request.data)
-        if serializer.is_valid():
-            service = serializer.save(user=request.user)
-            response_data = {
-                "api_key": service.api_key,
-                "secret_key": service.secret_key
-            }
-            return Response(response_data, status=status.HTTP_201_CREATED)
-        else:
-            errors = serializer.errors
-            error_messages = {field: ", ".join(map(str, msgs)) for field, msgs in errors.items()}
-            consolidated_errors = "; ".join([f"{field}: {msgs}" for field, msgs in error_messages.items()])
-            return Response({"error": consolidated_errors}, status=status.HTTP_400_BAD_REQUEST)
-    
-    def get(self, request, service_id=None):
-        user = request.user
-        if service_id:
-            try:
-                service = Service.objects.get(id=service_id, user=user)
-                serializer = ServiceSerializer(service)
-                return Response(serializer.data)
-            except Service.DoesNotExist:
-                return Response({"error": "Service not found"}, status=status.HTTP_404_NOT_FOUND)
-        else:
-            services = Service.objects.filter(user=user)
-            serializer = ServiceSerializer(services, many=True)
-            return Response(serializer.data)
+    throttle_scope = "read"
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def get_queryset(self):
+        return (
+            Service.objects.filter(user=self.request.user)
+            .annotate(log_count=Count("logs"))
+            .order_by("-created_at")
+        )
+
+    @extend_schema(responses={201: ServiceWithSecretSerializer})
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        service = serializer.save(user=request.user)
+        # The only response that ever carries secret_key, besides rotation.
+        return Response(
+            ServiceWithSecretSerializer(service).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(request=None, responses={200: ServiceWithSecretSerializer})
+    @action(detail=True, methods=["post"], url_path="rotate-secret")
+    def rotate_secret(self, request, pk=None):
+        service = self.get_object()
+        service.rotate_secret_key()
+        return Response(ServiceWithSecretSerializer(service).data)

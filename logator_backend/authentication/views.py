@@ -1,31 +1,70 @@
-from rest_framework.authtoken.models import Token
 from django.contrib.auth import authenticate
-from rest_framework.decorators import api_view
+from drf_spectacular.utils import extend_schema
+from rest_framework import status
+from rest_framework.authtoken.models import Token
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.response import Response
-from rest_framework import status
-from .serializers import UserRegistrationSerializer
 
-class UserRegistrationAPIView(APIView):
+from .serializers import LoginSerializer, UserRegistrationSerializer, UserSerializer
+
+
+class RegisterAPIView(APIView):
+    permission_classes = [AllowAny]
+    throttle_scope = "auth"
+    serializer_class = UserRegistrationSerializer
+
+    @extend_schema(request=UserRegistrationSerializer, responses={201: UserSerializer})
     def post(self, request):
         serializer = UserRegistrationSerializer(data=request.data)
-        if serializer.is_valid():
-            serializer.save()
-            return Response({"message": "User registered successfully"}, status=status.HTTP_201_CREATED)
-        else:
-            errors = serializer.errors
-            error_messages = {field: ", ".join(map(str, msgs)) for field, msgs in errors.items()}
-            consolidated_errors = "; ".join([f"{field}: {msgs}" for field, msgs in error_messages.items()])
-            return Response({"error": consolidated_errors}, status=status.HTTP_400_BAD_REQUEST)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        token, _ = Token.objects.get_or_create(user=user)
+        # Returning the token lets the client land signed in rather than
+        # bouncing through the login form immediately after registering.
+        return Response(
+            {"token": token.key, "user": UserSerializer(user).data},
+            status=status.HTTP_201_CREATED,
+        )
 
-@api_view(['POST'])
-def login_view(request):
-    username = request.data.get('username')
-    password = request.data.get('password')
-    user = authenticate(request, username=username, password=password)
-    if user is not None:
-        token, created = Token.objects.get_or_create(user=user)
-        return Response({"token": token.key}, status=status.HTTP_200_OK)
-    else:
-        return Response({"error": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
+
+class LoginAPIView(APIView):
+    permission_classes = [AllowAny]
+    throttle_scope = "auth"
+    serializer_class = LoginSerializer
+
+    @extend_schema(request=LoginSerializer, responses={200: UserSerializer})
+    def post(self, request):
+        serializer = LoginSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = authenticate(
+            request,
+            username=serializer.validated_data["username"],
+            password=serializer.validated_data["password"],
+        )
+        if user is None:
+            return Response(
+                {"detail": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED
+            )
+        token, _ = Token.objects.get_or_create(user=user)
+        return Response({"token": token.key, "user": UserSerializer(user).data})
+
+
+class LogoutAPIView(APIView):
+    """Deletes the caller's token. DRF tokens never expire on their own."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request):
+        Token.objects.filter(user=request.user).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MeAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = UserSerializer
+
+    @extend_schema(responses={200: UserSerializer})
+    def get(self, request):
+        return Response(UserSerializer(request.user).data)

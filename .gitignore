@@ -10,12 +10,28 @@ build/
 dist/
 python_environment/
 
+.venv/
+venv/
+
+# Secrets — .env.example is the tracked template
+.env
+
 # Django specific
 db.sqlite3
+db.sqlite3-wal
+db.sqlite3-shm
 local_settings.py
 media/
 static/
+staticfiles/
 *.log
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.codegraph/
 
 # IDE specific
 .idea/

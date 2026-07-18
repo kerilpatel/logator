@@ -1,7 +1,14 @@
 import { Server } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { MermaidChart } from "@/components/charts/MermaidChart";
+import {
+  errorsOverTimeSource,
+  levelBreakdownSource,
+  tagBreakdownSource,
+  volumeOverTimeSource,
+} from "@/components/charts/chart-source";
 import { StatTile } from "@/components/charts/StatTile";
 import { LogLevelBadge } from "@/components/logs/LogLevelBadge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +34,22 @@ export function OverviewPage() {
   }, [services, serviceId]);
 
   const { data: stats, isPending: statsPending } = useStats(serviceId ?? NaN, range, true);
+
+  // Above the early returns: hooks must run in the same order every render.
+  // Memoised because mermaid re-parses whenever the source string changes, and
+  // the stats query refetches every 15s.
+  const charts = useMemo(
+    () =>
+      stats
+        ? {
+            volume: volumeOverTimeSource(stats),
+            errors: errorsOverTimeSource(stats),
+            level: levelBreakdownSource(stats),
+            tag: tagBreakdownSource(stats),
+          }
+        : null,
+    [stats],
+  );
 
   if (isPending) {
     return (
@@ -114,22 +137,63 @@ export function OverviewPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Volume over time</CardTitle>
+          </CardHeader>
+          <CardBody>
+            {statsPending || !charts ? (
+              <Spinner label="Loading" />
+            ) : (
+              <MermaidChart
+                source={charts.volume}
+                summary={`Log volume per ${stats?.granularity} over the last ${range}, totalling ${formatCount(summary?.total ?? 0)} logs.`}
+              />
+            )}
+          </CardBody>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Errors over time</CardTitle>
+          </CardHeader>
+          <CardBody>
+            {statsPending || !charts ? (
+              <Spinner label="Loading" />
+            ) : (
+              <MermaidChart
+                source={charts.errors}
+                tone="critical"
+                summary={`Errors and criticals over the last ${range}, ${formatCount(summary?.errors ?? 0)} in total.`}
+              />
+            )}
+          </CardBody>
+        </Card>
+
         <Card>
           <CardHeader>
             <CardTitle>By level</CardTitle>
           </CardHeader>
-          <CardBody>
-            {statsPending ? (
+          <CardBody className="space-y-4">
+            {statsPending || !charts ? (
               <Spinner label="Loading" />
             ) : (
-              <BreakdownList
-                rows={(stats?.by_level ?? []).map((row) => ({
-                  key: row.log_level,
-                  label: <LogLevelBadge level={row.log_level} />,
-                  count: row.count,
-                }))}
-                total={summary?.total ?? 0}
-              />
+              <>
+                <MermaidChart
+                  source={charts.level}
+                  summary="Log count by severity level, ordered from debug to critical."
+                />
+                {/* The chart is single-series and therefore monochrome; this
+                    list carries the severity colours and exact counts. */}
+                <BreakdownList
+                  rows={(stats?.by_level ?? []).map((row) => ({
+                    key: row.log_level,
+                    label: <LogLevelBadge level={row.log_level} />,
+                    count: row.count,
+                  }))}
+                  total={summary?.total ?? 0}
+                />
+              </>
             )}
           </CardBody>
         </Card>
@@ -138,18 +202,24 @@ export function OverviewPage() {
           <CardHeader>
             <CardTitle>By tag</CardTitle>
           </CardHeader>
-          <CardBody>
-            {statsPending ? (
+          <CardBody className="space-y-4">
+            {statsPending || !charts ? (
               <Spinner label="Loading" />
             ) : (
-              <BreakdownList
-                rows={(stats?.by_tag ?? []).map((row) => ({
-                  key: row.log_tag,
-                  label: <span className="text-sm">{row.log_tag}</span>,
-                  count: row.count,
-                }))}
-                total={(stats?.by_tag ?? []).reduce((sum, row) => sum + row.count, 0)}
-              />
+              <>
+                <MermaidChart
+                  source={charts.tag}
+                  summary="Log count by tag, highest first."
+                />
+                <BreakdownList
+                  rows={(stats?.by_tag ?? []).map((row) => ({
+                    key: row.log_tag,
+                    label: <span className="text-sm">{row.log_tag}</span>,
+                    count: row.count,
+                  }))}
+                  total={(stats?.by_tag ?? []).reduce((sum, row) => sum + row.count, 0)}
+                />
+              </>
             )}
           </CardBody>
         </Card>

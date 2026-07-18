@@ -147,7 +147,7 @@ export function OverviewPage() {
             ) : (
               <MermaidChart
                 build={charts.volume}
-                height={300}
+                height={320}
                 summary={`Log volume per ${stats?.granularity} over the last ${range}, totalling ${formatCount(summary?.total ?? 0)} logs.`}
               />
             )}
@@ -165,7 +165,7 @@ export function OverviewPage() {
               <MermaidChart
                 build={charts.errors}
                 tone="critical"
-                height={260}
+                height={300}
                 summary={`Errors and criticals over the last ${range}, ${formatCount(summary?.errors ?? 0)} in total.`}
               />
             )}
@@ -183,7 +183,7 @@ export function OverviewPage() {
               <>
                 <MermaidChart
                   build={charts.level}
-                  height={240}
+                  height={300}
                   summary="Log count by severity level, ordered from debug to critical."
                 />
                 {/* The chart is single-series and therefore monochrome; this
@@ -212,7 +212,7 @@ export function OverviewPage() {
               <>
                 <MermaidChart
                   build={charts.tag}
-                  height={240}
+                  height={300}
                   summary="Log count by tag, highest first."
                 />
                 <BreakdownList

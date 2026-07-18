@@ -189,8 +189,12 @@ ruff check .
 
 # frontend
 cd logator_dashboard
-npm run typecheck && npm run lint && npm run build
+npm run typecheck && npm run lint && npm test && npm run build
 ```
+
+The frontend tests feed every generated chart source string to Mermaid's own
+parser, so a malformed label or an empty dataset fails in CI rather than
+rendering a blank card in the browser.
 
 ---
 
@@ -236,6 +240,15 @@ function, so the `GROUP BY` cannot use an index — only the `WHERE service = ?
 AND timestamp >= ?` is. That bound is what keeps aggregation cheap, which is why
 there is no "all time" option.
 
+**Every chart is single-series.** Charts are Mermaid `xychart-beta`, and
+Mermaid draws multiple bar series at identical x positions and widths from a
+shared baseline — so a second series paints over the first rather than stacking
+or grouping beside it, and the shorter one becomes invisible. A
+volume-stacked-by-level chart would therefore render something that lies about
+its own data. Volume is one total series, errors get their own line, and the
+level and tag cards keep a colour-coded count list beneath the (necessarily
+monochrome) chart. Mermaid also emits no legend for named series.
+
 ### Security note on git history
 
 Early history contains a hardcoded `SECRET_KEY` and a service signing key that
@@ -247,5 +260,4 @@ commits before `f21bfd7` as public.
 
 ## Status
 
-Complete and running locally. The overview currently renders breakdowns as
-proportion bars; Mermaid-rendered charts are the next piece of work.
+Complete and running locally.

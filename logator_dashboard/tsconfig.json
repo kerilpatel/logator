@@ -21,7 +21,8 @@
     "noUncheckedSideEffectImports": true,
 
     "types": ["vitest/globals", "@testing-library/jest-dom"],
-    "baseUrl": ".",
+    // No baseUrl: it is deprecated in TypeScript 7. Without it, paths resolve
+    // relative to this file, which is what the leading ./ already assumed.
     "paths": { "@/*": ["./src/*"] }
   },
   "include": ["src", "vite.config.ts"]

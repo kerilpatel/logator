@@ -1,7 +1,7 @@
 """Production settings: HTTPS enforcement and secure cookies."""
 
 from .base import *  # noqa: F403
-from .base import MIDDLEWARE
+from .base import MIDDLEWARE, env
 
 DEBUG = False
 
@@ -13,7 +13,10 @@ MIDDLEWARE = [
     *MIDDLEWARE[2:],
 ]
 
-SECURE_SSL_REDIRECT = True
+# Defaults on. Set DJANGO_SECURE_SSL_REDIRECT=False only to smoke-test the
+# production image locally over plain HTTP, where there is no TLS-terminating
+# proxy to set X-Forwarded-Proto and every request would otherwise 301.
+SECURE_SSL_REDIRECT = env.bool("DJANGO_SECURE_SSL_REDIRECT", default=True)
 # Container Apps terminates TLS at the ingress and forwards the original scheme.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 # Health probes reach the container directly over HTTP, so without this exemption

@@ -96,11 +96,20 @@ Check it locally first — a broken image is much cheaper to find here:
 docker run --rm -p 8000:8000 \
   -e DJANGO_SECRET_KEY=local-test-key-please-change \
   -e DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1 \
-  -e DJANGO_DEBUG=False \
+  -e DJANGO_SECURE_SSL_REDIRECT=False \
   $IMAGE
 
-curl http://localhost:8000/healthz          # {"status": "ok"}
+curl http://localhost:8000/healthz                    # {"status": "ok"}
+curl -X POST http://localhost:8000/api/v1/auth/login/ \
+  -H "Content-Type: application/json" \
+  -d '{"username":"demo","password":"logator-demo-2026"}'
 ```
+
+`DJANGO_SECURE_SSL_REDIRECT=False` is needed **only for this local check**.
+Production settings redirect every plain-HTTP request to HTTPS, which is right
+behind the Container Apps ingress but means every local call returns a bare 301
+otherwise. `/healthz` is exempt either way, so a health check alone would look
+fine while the rest of the API appeared broken. Do not set this in Azure.
 
 ---
 

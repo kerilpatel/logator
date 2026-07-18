@@ -1,8 +1,17 @@
 """Production settings: HTTPS enforcement and secure cookies."""
 
 from .base import *  # noqa: F403
+from .base import MIDDLEWARE
 
 DEBUG = False
+
+# Only in prod: in dev the staticfiles app serves assets and there is no
+# collected staticfiles/ directory for WhiteNoise to find.
+MIDDLEWARE = [
+    *MIDDLEWARE[:2],
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    *MIDDLEWARE[2:],
+]
 
 SECURE_SSL_REDIRECT = True
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

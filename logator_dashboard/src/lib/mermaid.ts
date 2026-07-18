@@ -58,6 +58,8 @@ export async function renderChart(
   source: string,
   mode: ThemeMode,
   tone: ChartTone,
+  width: number,
+  height: number,
 ): Promise<string> {
   const mermaid = await load();
   const colors = PALETTE[mode];
@@ -69,6 +71,9 @@ export async function renderChart(
     securityLevel: "strict",
     fontFamily: "ui-sans-serif, system-ui, sans-serif",
     theme: "base",
+    // Rendering at the container's true pixel width means the SVG is never
+    // scaled, so label sizes are exactly what they claim to be.
+    xyChart: { width, height },
     themeVariables: {
       background: colors.surface,
       primaryColor: colors[tone],

@@ -36,16 +36,16 @@ export function OverviewPage() {
   const { data: stats, isPending: statsPending } = useStats(serviceId ?? NaN, range, true);
 
   // Above the early returns: hooks must run in the same order every render.
-  // Memoised because mermaid re-parses whenever the source string changes, and
-  // the stats query refetches every 15s.
+  // Each builder takes the label budget its chart can fit, which only the
+  // chart knows, so these stay callbacks rather than finished strings.
   const charts = useMemo(
     () =>
       stats
         ? {
-            volume: volumeOverTimeSource(stats),
-            errors: errorsOverTimeSource(stats),
-            level: levelBreakdownSource(stats),
-            tag: tagBreakdownSource(stats),
+            volume: (max: number) => volumeOverTimeSource(stats, max),
+            errors: (max: number) => errorsOverTimeSource(stats, max),
+            level: () => levelBreakdownSource(stats),
+            tag: (max: number) => tagBreakdownSource(stats, max),
           }
         : null,
     [stats],
@@ -146,7 +146,8 @@ export function OverviewPage() {
               <Spinner label="Loading" />
             ) : (
               <MermaidChart
-                source={charts.volume}
+                build={charts.volume}
+                height={300}
                 summary={`Log volume per ${stats?.granularity} over the last ${range}, totalling ${formatCount(summary?.total ?? 0)} logs.`}
               />
             )}
@@ -162,8 +163,9 @@ export function OverviewPage() {
               <Spinner label="Loading" />
             ) : (
               <MermaidChart
-                source={charts.errors}
+                build={charts.errors}
                 tone="critical"
+                height={260}
                 summary={`Errors and criticals over the last ${range}, ${formatCount(summary?.errors ?? 0)} in total.`}
               />
             )}
@@ -180,7 +182,8 @@ export function OverviewPage() {
             ) : (
               <>
                 <MermaidChart
-                  source={charts.level}
+                  build={charts.level}
+                  height={240}
                   summary="Log count by severity level, ordered from debug to critical."
                 />
                 {/* The chart is single-series and therefore monochrome; this
@@ -208,7 +211,8 @@ export function OverviewPage() {
             ) : (
               <>
                 <MermaidChart
-                  source={charts.tag}
+                  build={charts.tag}
+                  height={240}
                   summary="Log count by tag, highest first."
                 />
                 <BreakdownList

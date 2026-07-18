@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import type { Stats } from "@/types/api";
 
 import {
+  DEFAULT_MAX_BUCKETS,
   errorsOverTimeSource,
   levelBreakdownSource,
   sanitizeLabel,
@@ -113,7 +114,7 @@ describe("generated sources are valid mermaid", () => {
     // Mermaid draws every label it is handed, and rejects an empty one, so
     // buckets are merged rather than having their labels blanked.
     const values = source.match(/bar \[([^\]]+)\]/)?.[1].split(",").map(Number) ?? [];
-    expect(values.length).toBeLessThanOrEqual(32);
+    expect(values.length).toBeLessThanOrEqual(DEFAULT_MAX_BUCKETS);
     // Merging sums, so the total must survive the reduction exactly.
     expect(values.reduce((a, b) => a + b, 0)).toBe(720 * 3);
   });
@@ -166,5 +167,52 @@ describe("sanitizeLabel", () => {
 
   it("never returns an empty string", () => {
     expect(sanitizeLabel("   ")).toBe("-");
+  });
+});
+
+describe("label budget", () => {
+  const wideStats = (): Stats =>
+    makeStats({
+      volume_over_time: Array.from({ length: 169 }, (_, index) => ({
+        bucket: new Date(Date.UTC(2026, 0, 1, index)).toISOString(),
+        DEBUG: 0,
+        INFO: 1,
+        WARNING: 0,
+        ERROR: 1,
+        CRITICAL: 0,
+      })),
+    });
+
+  it.each([4, 6, 12, 20, 32])("never exceeds a budget of %i labels", (budget) => {
+    const source = volumeOverTimeSource(wideStats(), budget);
+    const labels = source.match(/x-axis \[([^\]]+)\]/)?.[1].split(",") ?? [];
+
+    // Mermaid has no collision handling and draws every label it is given, so
+    // the budget is the only thing standing between us and an unreadable axis.
+    expect(labels.length).toBeLessThanOrEqual(budget);
+    expect(labels.length).toBeGreaterThan(0);
+  });
+
+  it("preserves the grand total at every budget", () => {
+    for (const budget of [4, 7, 13, 25]) {
+      const source = volumeOverTimeSource(wideStats(), budget);
+      const values = source.match(/bar \[([^\]]+)\]/)?.[1].split(",").map(Number) ?? [];
+      expect(values.reduce((a, b) => a + b, 0)).toBe(169 * 2);
+    }
+  });
+
+  it("tag chart truncates to the largest tags rather than merging them", () => {
+    const stats = makeStats({
+      by_tag: [
+        { log_tag: "a", count: 90 },
+        { log_tag: "b", count: 50 },
+        { log_tag: "c", count: 10 },
+        { log_tag: "d", count: 5 },
+      ],
+    });
+    const source = tagBreakdownSource(stats, 3);
+
+    expect(source).toContain('["a", "b", "c"]');
+    expect(source).toContain("bar [90, 50, 10]");
   });
 });

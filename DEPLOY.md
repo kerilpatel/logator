@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Dashboard** | https://victorious-rock-0de65e900.7.azurestaticapps.net |
+| **Dashboard** | https://logator.kerilpatel.com (also https://victorious-rock-0de65e900.7.azurestaticapps.net) |
 | **API** | https://logator-api.thankfulriver-47c6d69b.centralindia.azurecontainerapps.io |
 | **API docs** | https://logator-api.thankfulriver-47c6d69b.centralindia.azurecontainerapps.io/api/docs/ |
 | **Sign in** | `demo` / `logator-demo-2026` |

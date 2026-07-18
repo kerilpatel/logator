@@ -2,6 +2,7 @@ import { Activity, LayoutDashboard, LogOut, Server } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 
 import { useAuth } from "@/auth/useAuth";
+import { DemoBanner } from "@/components/layout/DemoBanner";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,7 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-dvh flex-col">
+      <DemoBanner />
       <header className="sticky top-0 z-30 flex h-14 items-center gap-6 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 sm:px-6">
         <NavLink to="/" className="flex items-center gap-2 font-semibold">
           <Activity className="h-5 w-5 text-[var(--accent)]" aria-hidden />

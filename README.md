@@ -258,6 +258,23 @@ commits before `f21bfd7` as public.
 
 ---
 
+## Deploying
+
+[DEPLOY.md](DEPLOY.md) covers a free-tier Azure deployment: dashboard on Static
+Web Apps, API on Container Apps, image on GitHub Container Registry.
+
+Two constraints are worth knowing before you start, and both are explained there
+in full. The database is **ephemeral** — Azure's only persistent storage for
+Container Apps is an SMB mount, and both SQLite and Microsoft state plainly that
+SQLite must not run on one, so it lives on container-local disk and is rebuilt
+from `seed_demo` on every cold start. And the app must **scale to zero** to stay
+inside the free grant, which is what makes those cold starts happen. The
+deployed dashboard shows a banner saying as much.
+
+That makes the Azure deployment a showcase rather than a log store. Moving to
+Postgres is the change that fixes both, and it is the one the Tradeoffs section
+above already names.
+
 ## Status
 
 Complete and running locally.

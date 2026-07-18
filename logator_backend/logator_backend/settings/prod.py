@@ -14,7 +14,11 @@ MIDDLEWARE = [
 ]
 
 SECURE_SSL_REDIRECT = True
+# Container Apps terminates TLS at the ingress and forwards the original scheme.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Health probes reach the container directly over HTTP, so without this exemption
+# they receive a 301 and the revision never becomes ready.
+SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
 SECURE_HSTS_SECONDS = 31536000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True

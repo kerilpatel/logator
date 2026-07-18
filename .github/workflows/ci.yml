@@ -1,0 +1,71 @@
+name: CI
+
+# Runs on every push and PR. deploy.yml requires this workflow to pass before
+# it will touch Azure.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main, develop]
+  # Lets deploy.yml gate itself on this exact workflow rather than duplicating it.
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: logator_backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: logator_backend/requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements-dev.txt
+          pip install -e ../logator_sdk
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Test
+        # Settings read this from the environment; the value is irrelevant to
+        # the tests but must exist for Django to start.
+        env:
+          DJANGO_SECRET_KEY: ci-only-key-not-used-for-anything-real
+        run: pytest -q
+
+      - name: SDK tests
+        working-directory: logator_sdk
+        run: pytest tests/ -q
+
+  frontend:
+    name: Frontend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: logator_dashboard
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: logator_dashboard/package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build

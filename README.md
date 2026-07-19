@@ -37,5 +37,3 @@ npm install && npm run dev
 Open <http://localhost:5173> and sign in with the same demo login. Swagger UI is at <http://localhost:8000/api/docs/>.
 
 Want to host your own? [DEPLOY.md](DEPLOY.md) has the full free-tier Azure setup.
-
-> **Security note:** early git history contains a since-rotated `SECRET_KEY` and signing key that never protected anything real. Treat any key visible in commits before `f21bfd7` as public.

@@ -1,8 +1,10 @@
 # Logator
 
-**A log aggregator that doesn't bill you like Datadog.**
+**Datadog-style log aggregation, minus Datadog's bill.**
 
-I was tired of log SaaS pricing — hobby projects don't need a $30/month observability platform just so I can see why a cron job failed. So I built Logator: a small, self-hosted log aggregation system you run on your own box (or Azure's free tier). Services sign their log entries with an HMAC key and POST them to an ingest endpoint; a dashboard lets you search, filter, and live-tail them.
+**Live demo:** <https://logator.kerilpatel.com> — sign in as `demo` / `logator-demo-2026`. It runs on Azure's free tier, scales to zero, and reseeds on cold start, so the first request after a quiet period takes a few seconds.
+
+Observability platforms price for enterprises, but a couple of side projects only need one thing: when a cron job dies at 3am, show me the logs. Logator is that, self-hosted — a small log aggregation system where services sign their entries with an HMAC key and POST them to an ingest endpoint, and a dashboard lets you search, filter, and live-tail them.
 
 ## The idea
 
@@ -32,10 +34,8 @@ cd logator_dashboard
 npm install && npm run dev
 ```
 
-Open <http://localhost:5173> and sign in as `demo` / `logator-demo-2026`. Swagger UI is at <http://localhost:8000/api/docs/>.
+Open <http://localhost:5173> and sign in with the same demo login. Swagger UI is at <http://localhost:8000/api/docs/>.
 
-## Live demo
-
-**https://logator.kerilpatel.com** — same demo login. It runs on Azure's free tier, scales to zero, and reseeds on cold start, so treat it as a showcase, not a log store. [DEPLOY.md](DEPLOY.md) has the full free-tier Azure setup.
+Want to host your own? [DEPLOY.md](DEPLOY.md) has the full free-tier Azure setup.
 
 > **Security note:** early git history contains a since-rotated `SECRET_KEY` and signing key that never protected anything real. Treat any key visible in commits before `f21bfd7` as public.

@@ -1,14 +1,14 @@
 import { Info } from "lucide-react";
 
+import { DEMO_MODE } from "@/lib/demo";
+
 /**
  * The deployed demo runs SQLite on the container's own disk, and Container Apps
  * scales to zero when idle, so anything written here disappears on the next
  * cold start. Silently losing a user's logs would be worse than saying so.
  */
 export function DemoBanner() {
-  // Compared against the literal string: Vite injects env vars as strings, so
-  // VITE_DEMO_MODE=false would otherwise be truthy and show the banner.
-  if (import.meta.env.VITE_DEMO_MODE !== "true") return null;
+  if (!DEMO_MODE) return null;
 
   return (
     <div className="border-b border-[var(--border)] bg-[var(--level-info-bg)] px-4 py-2 sm:px-6">

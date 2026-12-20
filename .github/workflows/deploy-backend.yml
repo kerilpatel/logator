@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
   packages: write
+  # Azure sign-in by OIDC: GitHub issues a short-lived token per run, so no
+  # long-lived client secret exists to leak.
+  id-token: write
 
 jobs:
   deploy:
@@ -38,7 +41,9 @@ jobs:
       - name: Azure login
         uses: azure/login@v2
         with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Update container app
         uses: azure/cli@v2
